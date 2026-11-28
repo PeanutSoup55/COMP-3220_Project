@@ -1,45 +1,35 @@
 package org.example.backend;
 
+import org.example.Objects.Receptionist;
+import org.example.Objects.User;
+
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 
 public class login {
-    public static String login(String email, String password){
-        //input checks
-        if (email == null || password == null){
-            System.out.println("Input a value");
+    public static User login(String email, String password) {
+        if (email == null || password == null || email.isBlank() || password.isEmpty()) {
+            return null;
         }
-
-        //trim for spaces before and after
         String trimmed = email.trim().toLowerCase();
 
-        //redirect based of email
-        String table;
-        if (trimmed.endsWith("@doctor.ca")){
-            table = "doctor";
-        }else if (trimmed.endsWith("@clinic.ca")){
-            table = "receptionist";
-        }else {
-            table = "patient";
+        // the email ending says which kind of account to look in
+        List<? extends User> found;
+        if (trimmed.endsWith("@doctor.ca")) {
+            found = fetchData.query(fetchData.SELECT_DOCTOR + " WHERE email = ? AND password = ?",
+                    fetchData.DOCTOR, trimmed, password);
+        } else if (trimmed.endsWith("@clinic.ca")) {
+            found = fetchData.query(fetchData.SELECT_RECEPTIONIST + " WHERE email = ? AND password = ?",
+                    rs -> new Receptionist(rs.getInt("id"), rs.getString("name"), rs.getString("email"),
+                            rs.getString("password"), rs.getInt("phone")),
+                    trimmed, password);
+        } else {
+            found = fetchData.query(fetchData.SELECT_PATIENT + " WHERE email = ? AND password = ?",
+                    fetchData.PATIENT, trimmed, password);
         }
-        String sql = "SELECT id FROM " + table + " WHERE email = ? AND password = ?";
-
-        //login validation, if user exists return table associated with email
-        try(Connection con = tables.connection(); PreparedStatement stmt = con.prepareStatement(sql)){
-            stmt.setString(1, trimmed);
-            stmt.setString(2, password);
-            ResultSet rst = stmt.executeQuery();
-            if (rst.next()){
-                //now using session page for context
-                Session.id = rst.getInt("id");
-                Session.role = table;
-                return table;
-            }
-        }catch (SQLException e){
-            System.err.println("invalid login: " + e.getMessage());
-        }
-        return "invalid";
+        return found.isEmpty() ? null : found.get(0);
     }
 }

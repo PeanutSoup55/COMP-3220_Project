@@ -2,55 +2,93 @@ package org.example.Objects.UIObjects;
 
 import javafx.geometry.Insets;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.scene.text.Text;
-import javafx.stage.Stage;
+import org.example.Objects.Doctor;
+import org.example.Objects.Patient;
+import org.example.Objects.Receptionist;
+import org.example.Objects.User;
+import org.example.UI.DoctorPageHome;
+import org.example.UI.PatientPageHome;
+import org.example.UI.ReceptionistPageHome;
+import org.example.UI.RegisterForm;
+import org.example.backend.AppointmentManager;
+import org.example.backend.DatabaseStore;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Supplier;
 
 public class GlobalPageStandard extends BorderPane {
-    protected VBox contentArea;
 
-    public GlobalPageStandard(Stage primaryStage, String role){
-        contentArea = new VBox(15);
-        contentArea.setPadding(new Insets(15));
-        contentArea.setStyle("-fx-background-color: #f8fafc;");
-        this.setPrefSize(1000, 700);
-        setTop(createHeader(role));
-        setLeft(createSidebar(role));
-        setCenter(contentArea);
-    }
+    public GlobalPageStandard(User user, Runnable onLogout) {
+        AppointmentManager manager = new AppointmentManager(new DatabaseStore());
 
-    private HBox createHeader(String role){
-        HBox header = new HBox();
-        header.setStyle("-fx-background-color: #0f172a; -fx-padding: 18px 20px;");
-        Text a = new Text(role + " Dashboard Portal");
-        a.setStyle("-fx-fill: #f1f5f9; -fx-font-size: 18px; -fx-font-weight: 600;");
-        header.getChildren().add(a);
-        return header;
-    }
+        Map<String, Supplier<Node>> pages = new LinkedHashMap<>();
+        String role;
+        if (user instanceof Patient) {
+            Patient p = (Patient) user;
+            role = "Patient";
+            pages.put("Book a visit", () -> PatientPageHome.book(p, manager));
+            pages.put("My appointments", () -> PatientPageHome.appointments(p, manager));
+            pages.put("My profile", () -> PatientPageHome.profile(p));
+        } else if (user instanceof Doctor) {
+            Doctor d = (Doctor) user;
+            role = "Doctor";
+            pages.put("Upcoming", () -> DoctorPageHome.upcoming(d, manager));
+            pages.put("Treated patients", () -> DoctorPageHome.treated(d, manager));
+        } else {
+            Receptionist r = (Receptionist) user;
+            role = "Receptionist";
+            pages.put("Appointments", () -> ReceptionistPageHome.appointments(manager));
+            pages.put("Doctor slots", () -> ReceptionistPageHome.slots(r));
+            pages.put("Register", () -> {
+                VBox form = UiUtil.card(new RegisterForm(true, null));
+                form.setMaxWidth(560);
+                return form;
+            });
+        }
 
-    private VBox createSidebar(String role){
-        VBox sidebar = new VBox(10);
-        sidebar.setStyle("-fx-background-color: #1e293b; -fx-padding: 15px;");
-        sidebar.setPrefWidth(200);
+        // ---- sidebar ----
+        ListView<String> nav = UiUtil.sidebarList();
+        nav.getItems().addAll(pages.keySet());
+        VBox.setVgrow(nav, Priority.ALWAYS);
 
-        Text menuTitle = new Text("Navigation");
-        menuTitle.setStyle("-fx-fill: #94a3b8; -fx-font-size: 12px;");
+        Label name = new Label(user.getName());
+        name.setStyle("-fx-font-weight: bold; " + UiUtil.BODY);
+        Button logout = UiUtil.button("Log out", null);
+        logout.setMaxWidth(Double.MAX_VALUE);
+        logout.setOnAction(e -> onLogout.run());
 
-        StyledButton homeBtn = new StyledButton("Home");
-        StyledButton profileBtn = new StyledButton("Profile");
-        StyledButton logoutBtn = new StyledButton("Logout");
+        VBox sidebar = new VBox(14,
+                UiUtil.label("Clinic", "brand"),
+                nav,
+                new VBox(2, name, UiUtil.label(role, "muted")),
+                logout);
+        sidebar.setStyle(UiUtil.SIDEBAR);
+        sidebar.setPadding(new Insets(24, 16, 20, 16));
+        sidebar.setPrefWidth(230);
+        sidebar.setMinWidth(230);
+        setLeft(sidebar);
 
-        homeBtn.setMaxWidth(Double.MAX_VALUE);
-        profileBtn.setMaxWidth(Double.MAX_VALUE);
-        logoutBtn.setMaxWidth(Double.MAX_VALUE);
+        // ---- page area ----
+        VBox content = new VBox(18);
+        content.setStyle(UiUtil.CONTENT);
+        content.setPadding(new Insets(28, 32, 28, 32));
+        setCenter(content);
 
-        sidebar.getChildren().addAll(menuTitle, homeBtn, profileBtn, logoutBtn);
-        return sidebar;
-    }
-
-    protected void pageContent(Node content){
-        contentArea.getChildren().setAll(content);
+        nav.getSelectionModel().selectedItemProperty().addListener((o, was, title) -> {
+            if (title == null) {
+                return;
+            }
+            Node page = pages.get(title).get();
+            VBox.setVgrow(page, Priority.ALWAYS);
+            content.getChildren().setAll(UiUtil.label(title, "page-title"), page);
+        });
+        nav.getSelectionModel().selectFirst();
     }
 }

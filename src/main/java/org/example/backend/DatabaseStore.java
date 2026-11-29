@@ -122,33 +122,4 @@ public class DatabaseStore {
         }
     }
 
-    //just so i dont forget accounts
-    public static void printReceptionistCredentials() {
-        String query = """
-            SELECT 'patient' AS role, email, password FROM patient
-            UNION ALL
-            SELECT 'receptionist' AS role, email, password FROM receptionist
-            UNION ALL
-            SELECT 'doctor' AS role, email, password FROM doctor;
-            """;
-
-        try (Connection conn = connection();
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(query)) {
-
-            boolean hasRows = false;
-            while (rs.next()) {
-                hasRows = true;
-                String email = rs.getString("email");
-                String password = rs.getString("password");
-                System.out.println("Email: " + email + " | Password: " + password);
-            }
-            if (!hasRows) {
-                System.out.println("add stuff.");
-            }
-        } catch (SQLException e) {
-            System.err.println("error dude: " + e.getMessage());
-        }
-    }
-
 }

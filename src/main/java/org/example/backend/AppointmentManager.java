@@ -12,13 +12,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 
-/**
- * Booking, cancelling, lateness and no-shows. The rules about a single appointment live in
- * Appointment; this class finds it, applies the rule, and saves the result.
- */
 public class AppointmentManager {
 
-    /** Patients can't cancel on their own this close to the start; they phone the receptionist instead. */
     public static final int LATE_CANCEL_HOURS = 2;
 
     private static final String DEFAULT_LOCATION = "Clinic";
@@ -35,7 +30,6 @@ public class AppointmentManager {
                     + "JOIN patient p ON p.id = a.p_id "
                     + "JOIN doctor d ON d.id = a.d_id ";
 
-    // one statement: books only if the doctor offers the slot and neither doctor nor patient is busy then
     private static final String SQL_BOOK =
             "INSERT INTO appointment (p_id, d_id, date, location, status, reminder_call) "
                     + "SELECT ?, ?, ?, ?, 'SCHEDULED', 0 "
@@ -61,12 +55,6 @@ public class AppointmentManager {
         this.db = db;
     }
 
-    // ---- booking and cancelling ----
-
-    /**
-     * @param slot "yyyy-MM-dd HH:mm"
-     * @return true if booked; false if the time is past, not offered, or already taken (by anyone, at any moment)
-     */
     public boolean book(Patient patient, Doctor doctor, String slot) {
         String when;
         try {
@@ -96,7 +84,6 @@ public class AppointmentManager {
         }
     }
 
-    /** A patient cancelling their own appointment: only if it is theirs and at least LATE_CANCEL_HOURS away. */
     public boolean cancelOwn(int apptId, int patientId) {
         Appointment appt = findById(apptId);
         if (appt == null || appt.getPatient().getPatientID() != patientId) {
@@ -109,18 +96,11 @@ public class AppointmentManager {
         return appt.cancel(now) && save(appt);
     }
 
-    /** The receptionist's override: cancels any appointment that hasn't started, however close it is. */
     public boolean cancelAny(int apptId) {
         Appointment appt = findById(apptId);
         return appt != null && appt.cancel(LocalDateTime.now()) && save(appt);
     }
 
-    // ---- lateness and no-shows ----
-
-    /**
-     * The patient is late. Flags the appointment and asks for a reminder call.
-     * @return the alert to show the doctor and receptionist, or "" if nothing changed
-     */
     public String handleLate(int apptId) {
         Appointment appt = findById(apptId);
         if (appt == null) {
@@ -133,11 +113,6 @@ public class AppointmentManager {
         return alert;
     }
 
-    /**
-     * The patient never came. Marks the visit unfinished and books the same patient with the same doctor
-     * at the next free slot.
-     * @return the new appointment, or null if the doctor has no free slot left (the no-show is still recorded)
-     */
     public Appointment handleNoShowAndRebook(int apptId) {
         Appointment appt = findById(apptId);
         if (appt == null) {
@@ -151,7 +126,6 @@ public class AppointmentManager {
         LocalDateTime from = now.isAfter(appt.getDate()) ? now : appt.getDate();
         String after = from.format(DatabaseStore.SLOT_FORMAT);
         String next;
-        // keep going if a free slot clashes with something the patient already has
         while ((next = db.findNextOpenSlot(appt.getDoctor().getDocID(), after)) != null) {
             if (book(appt.getPatient(), appt.getDoctor(), next)) {
                 List<Appointment> booked = fetchData.query(
@@ -164,8 +138,6 @@ public class AppointmentManager {
         return null;
     }
 
-    // ---- lists ----
-
     public List<Appointment> getAppointmentsForDoctor(int docId) {
         return fetchData.query(SELECT_APPOINTMENTS + "WHERE a.d_id = ? ORDER BY a.date", APPOINTMENT, docId);
     }
@@ -174,12 +146,9 @@ public class AppointmentManager {
         return fetchData.query(SELECT_APPOINTMENTS + "WHERE a.p_id = ? ORDER BY a.date", APPOINTMENT, patientId);
     }
 
-    /** Everything, for the receptionist's overview. */
     public List<Appointment> getAllAppointments() {
         return fetchData.query(SELECT_APPOINTMENTS + "ORDER BY a.date", APPOINTMENT);
     }
-
-    // ---- internals ----
 
     private Appointment findById(int apptId) {
         List<Appointment> found = fetchData.query(SELECT_APPOINTMENTS + "WHERE a.id = ?", APPOINTMENT, apptId);

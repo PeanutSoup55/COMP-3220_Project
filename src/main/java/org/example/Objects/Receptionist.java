@@ -59,5 +59,4 @@ public class Receptionist extends User {
         }
     }
 
-    public int getRecID() { return recID; }
 }

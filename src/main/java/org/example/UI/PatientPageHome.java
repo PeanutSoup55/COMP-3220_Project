@@ -8,7 +8,10 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.example.Objects.Appointment;
 import org.example.Objects.AppointmentStatus;
@@ -21,17 +24,18 @@ import org.example.backend.fetchData;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** The three patient tabs. Each method builds one tab's content. */
 public final class PatientPageHome {
 
     private PatientPageHome() { }
 
-    public static GridPane profile(Patient patient) {
-        TextField name = new TextField(patient.getName());
-        TextField phone = new TextField(String.valueOf(patient.getPhone()));
-        TextField illness = new TextField(patient.getIllness());
-        TextField symptoms = new TextField(patient.getSymptoms());
-        Button save = new Button("Save");
+    public static VBox profile(Patient patient) {
+        TextField name = UiUtil.field(new TextField(patient.getName()));
+        TextField phone = UiUtil.field(new TextField(String.valueOf(patient.getPhone())));
+        TextField illness = UiUtil.field(new TextField(patient.getIllness()));
+        TextField symptoms = UiUtil.field(new TextField(patient.getSymptoms()));
+
+        Button save = UiUtil.button("Save changes", "primary");
+        save.setPrefHeight(40);
         save.setOnAction(e -> {
             long number;
             try {
@@ -46,37 +50,54 @@ public final class PatientPageHome {
                 UiUtil.warn("Could not save. Name and illness are required and the phone must be 7-15 digits.");
             }
         });
+
         GridPane g = new GridPane();
-        g.setPadding(new Insets(15));
-        g.setHgap(10);
-        g.setVgap(8);
-        g.addRow(0, new Label("Name"), name);
-        g.addRow(1, new Label("Phone"), phone);
-        g.addRow(2, new Label("Illness"), illness);
-        g.addRow(3, new Label("Symptoms"), symptoms);
-        g.addRow(4, new Label("Email"), new Label(patient.getEmail()));
+        g.setHgap(14);
+        g.setVgap(12);
+        ColumnConstraints labels = new ColumnConstraints(110);
+        ColumnConstraints fields = new ColumnConstraints();
+        fields.setHgrow(Priority.ALWAYS);
+        g.getColumnConstraints().addAll(labels, fields);
+        TextField[] all = {name, phone, illness, symptoms};
+        String[] titles = {"Name", "Phone", "Illness", "Symptoms"};
+        for (int i = 0; i < all.length; i++) {
+            all[i].setMaxWidth(Double.MAX_VALUE);
+            g.addRow(i, UiUtil.label(titles[i], "field-label"), all[i]);
+        }
+        g.addRow(4, UiUtil.label("Email", "field-label"), UiUtil.label(patient.getEmail(), "muted"));
         g.add(save, 1, 5);
-        return g;
+
+        VBox card = UiUtil.card(g);
+        card.setMaxWidth(560);
+        return card;
     }
 
-    public static VBox book(Patient patient, AppointmentManager manager) {
+    public static HBox book(Patient patient, AppointmentManager manager) {
         ComboBox<String> specialty = new ComboBox<>(FXCollections.observableArrayList(fetchData.getSpecialties()));
-        specialty.setPromptText("Specialty");
-        ListView<Doctor> doctors = new ListView<>();
-        ListView<String> slots = new ListView<>();
-        doctors.setPrefHeight(150);
-        slots.setPrefHeight(200);
+        specialty.setPromptText("Choose a specialty");
+        UiUtil.comboCells(specialty, s -> s);
+
+        ListView<Doctor> doctors = UiUtil.list();
+        UiUtil.listCells(doctors, UiUtil::doctorName);
+        doctors.setPlaceholder(new Label("Pick a specialty to see doctors"));
+        VBox.setVgrow(doctors, Priority.ALWAYS);
+
+        ListView<String> slots = UiUtil.list();
+        UiUtil.listCells(slots, UiUtil::slotText);
+        slots.setPlaceholder(new Label("Pick a doctor to see times"));
+        VBox.setVgrow(slots, Priority.ALWAYS);
 
         specialty.setOnAction(e -> {
             doctors.setItems(FXCollections.observableArrayList(fetchData.getDoctors(specialty.getValue())));
             slots.getItems().clear();
         });
-        doctors.getSelectionModel().selectedItemProperty().addListener((o, was, d) -> {
-            slots.setItems(d == null ? FXCollections.observableArrayList()
-                    : FXCollections.observableArrayList(fetchData.getOpenSlots(d.getDocID())));
-        });
+        doctors.getSelectionModel().selectedItemProperty().addListener((o, was, d) ->
+                slots.setItems(d == null ? FXCollections.observableArrayList()
+                        : FXCollections.observableArrayList(fetchData.getOpenSlots(d.getDocID()))));
 
-        Button book = new Button("Book selected time");
+        Button book = UiUtil.button("Book selected time", "primary");
+        book.setPrefHeight(40);
+        book.setMaxWidth(Double.MAX_VALUE);
         book.setOnAction(e -> {
             Doctor d = doctors.getSelectionModel().getSelectedItem();
             String slot = slots.getSelectionModel().getSelectedItem();
@@ -85,45 +106,52 @@ public final class PatientPageHome {
                 return;
             }
             if (manager.book(patient, d, slot)) {
-                UiUtil.info("Booked with Dr. " + d.getName() + " at " + slot + ".");
+                UiUtil.info("Booked with Dr. " + d.getName() + " on " + UiUtil.slotText(slot) + ".");
             } else {
                 UiUtil.warn("That time is no longer available.");
             }
             slots.setItems(FXCollections.observableArrayList(fetchData.getOpenSlots(d.getDocID())));
         });
 
-        VBox box = new VBox(8, new Label("Specialty"), specialty, new Label("Doctors"), doctors,
-                new Label("Available times"), slots, book);
-        box.setPadding(new Insets(15));
-        return box;
+        VBox left = UiUtil.card(UiUtil.label("SPECIALTY", "section-label"), specialty,
+                UiUtil.label("DOCTOR", "section-label"), doctors);
+        VBox right = UiUtil.card(UiUtil.label("AVAILABLE TIMES", "section-label"), slots, book);
+        HBox row = new HBox(18, left, right);
+        HBox.setHgrow(left, Priority.ALWAYS);
+        HBox.setHgrow(right, Priority.ALWAYS);
+        left.setPrefWidth(300);
+        right.setPrefWidth(300);
+        return row;
     }
 
     public static VBox appointments(Patient patient, AppointmentManager manager) {
-        TableView<Appointment> table = new TableView<>();
-        table.getColumns().add(UiUtil.<Appointment>column("When", 200, a -> a.getDate().format(UiUtil.WHEN)));
-        table.getColumns().add(UiUtil.<Appointment>column("Doctor", 160, a -> a.getDoctor().toString()));
-        table.getColumns().add(UiUtil.<Appointment>column("Where", 90, Appointment::getLocation));
-        table.getColumns().add(UiUtil.<Appointment>column("Status", 200, UiUtil::statusText));
+        TableView<Appointment> table = UiUtil.table();
+        table.getColumns().add(UiUtil.<Appointment>column("When", 190, a -> a.getDate().format(UiUtil.WHEN)));
+        table.getColumns().add(UiUtil.<Appointment>column("Doctor", 190, a -> UiUtil.doctorName(a.getDoctor())));
+        table.getColumns().add(UiUtil.<Appointment>column("Where", 80, Appointment::getLocation));
+        table.getColumns().add(UiUtil.statusColumn(110));
+        VBox.setVgrow(table, Priority.ALWAYS);
 
-        Label notice = new Label();
-        Button cancel = new Button("Cancel selected");
-        Button refresh = new Button("Refresh");
-
+        VBox banner = new VBox();
         Runnable reload = () -> {
             List<Appointment> mine = manager.getAppointmentsForPatient(patient.getPatientID());
             table.setItems(FXCollections.observableArrayList(mine));
             // a late patient is told the clinic will call (problem 3: alert to the patient)
-            notice.setText(mine.stream().filter(a -> a.getStatus() == AppointmentStatus.LATE)
-                    .findFirst().map(a -> "You are marked late for your appointment with Dr. "
-                            + a.getDoctor().getName() + ". The clinic will call you on " + patient.getPhone() + ".")
-                    .orElse(""));
+            banner.getChildren().clear();
+            mine.stream().filter(a -> a.getStatus() == AppointmentStatus.LATE).findFirst().ifPresent(a -> {
+                Label l = UiUtil.label("You are marked late for your appointment with Dr. " + a.getDoctor().getName()
+                        + ". The clinic will call you on " + patient.getPhone() + ".", "banner-warn");
+                l.setWrapText(true);
+                banner.getChildren().add(l);
+            });
         };
         reload.run();
-        refresh.setOnAction(e -> reload.run());
 
+        Button cancel = UiUtil.button("Cancel appointment", "danger");
         cancel.setOnAction(e -> {
             Appointment a = table.getSelectionModel().getSelectedItem();
             if (a == null) {
+                UiUtil.warn("Select an appointment first.");
                 return;
             }
             if (manager.cancelOwn(a.getId(), patient.getPatientID())) {
@@ -137,9 +165,11 @@ public final class PatientPageHome {
             }
             reload.run();
         });
+        Button refresh = UiUtil.button("Refresh", null);
+        refresh.setOnAction(e -> reload.run());
 
-        VBox box = new VBox(8, notice, table, new javafx.scene.layout.HBox(8, cancel, refresh));
-        box.setPadding(new Insets(15));
-        return box;
+        VBox card = UiUtil.card(banner, table, new HBox(10, cancel, refresh));
+        card.setPadding(new Insets(16, 20, 20, 20));
+        return card;
     }
 }

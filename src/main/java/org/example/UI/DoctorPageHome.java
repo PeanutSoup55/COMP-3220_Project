@@ -8,6 +8,7 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.example.Objects.Appointment;
 import org.example.Objects.AppointmentStatus;
@@ -20,51 +21,64 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/** Doctor tabs: who is coming (with their details) and who has been treated. */
 public final class DoctorPageHome {
 
     private DoctorPageHome() { }
 
     public static VBox upcoming(Doctor doctor, AppointmentManager manager) {
-        TableView<Appointment> table = new TableView<>();
-        table.getColumns().add(UiUtil.<Appointment>column("When", 200, a -> a.getDate().format(UiUtil.WHEN)));
-        table.getColumns().add(UiUtil.<Appointment>column("Patient", 160, a -> a.getPatient().getName()));
-        table.getColumns().add(UiUtil.<Appointment>column("Illness", 160, a -> a.getPatient().getIllness()));
+        TableView<Appointment> table = UiUtil.table();
+        table.getColumns().add(UiUtil.<Appointment>column("When", 190, a -> a.getDate().format(UiUtil.WHEN)));
+        table.getColumns().add(UiUtil.<Appointment>column("Patient", 140, a -> a.getPatient().getName()));
+        table.getColumns().add(UiUtil.<Appointment>column("Illness", 140, a -> a.getPatient().getIllness()));
+        VBox.setVgrow(table, Priority.ALWAYS);
 
-        TextArea details = new TextArea("Select an appointment to see the patient's details.");
-        details.setEditable(false);
-        details.setPrefRowCount(5);
+        Label details = new Label("Select an appointment to see the patient's details.");
+        details.setWrapText(true);
+        details.setStyle(UiUtil.MUTED);
         table.getSelectionModel().selectedItemProperty().addListener((o, was, a) -> {
             if (a != null) {
                 details.setText(UiUtil.patientDetails(a));
+                details.setStyle(UiUtil.BODY);
             }
         });
 
-        TextArea alerts = new TextArea();
-        alerts.setEditable(false);
-        alerts.setPrefRowCount(3);
-
+        VBox alerts = new VBox(8);   // patients flagged late (problem 3)
         Runnable reload = () -> {
             List<Appointment> all = manager.getAppointmentsForDoctor(doctor.getDocID());
             table.setItems(FXCollections.observableArrayList(doctor.getUpcomingAppointments(all, LocalDateTime.now())));
-            // patients flagged late show up as alerts for the doctor (problem 3)
-            alerts.setText(all.stream().filter(a -> a.getStatus() == AppointmentStatus.LATE)
-                    .map(Appointment::alertMessage).collect(Collectors.joining("\n")));
+            alerts.getChildren().clear();
+            for (Appointment a : all) {
+                if (a.getStatus() == AppointmentStatus.LATE) {
+                    Label l = UiUtil.label(a.alertMessage(), "banner-warn");
+                    l.setWrapText(true);
+                    alerts.getChildren().add(l);
+                }
+            }
         };
         reload.run();
-        Button refresh = new Button("Refresh");
+        Button refresh = UiUtil.button("Refresh", null);
         refresh.setOnAction(e -> reload.run());
 
-        VBox box = new VBox(8, new Label("Alerts"), alerts, new Label("Upcoming appointments"), table,
-                new Label("Patient details"), details, refresh);
-        box.setPadding(new Insets(15));
-        return box;
+        VBox listCard = UiUtil.card(table, refresh);
+        HBox.setHgrow(listCard, Priority.ALWAYS);
+        VBox detailCard = UiUtil.card(UiUtil.label("PATIENT DETAILS", "section-label"), details);
+        detailCard.setPrefWidth(280);
+        detailCard.setMinWidth(280);
+        HBox row = new HBox(18, listCard, detailCard);
+        VBox page = new VBox(14, alerts, row);
+        VBox.setVgrow(row, Priority.ALWAYS);
+        return page;
     }
 
     public static HBox treated(Doctor doctor, AppointmentManager manager) {
-        ListView<Patient> patients = new ListView<>();
-        TextArea details = new TextArea("Select a patient.");
-        details.setEditable(false);
+        ListView<Patient> patients = UiUtil.list();
+        UiUtil.listCells(patients, p -> p.getName() + "  ·  " + p.getIllness());
+        patients.setPlaceholder(new Label("No treated patients yet"));
+        VBox.setVgrow(patients, Priority.ALWAYS);
+
+        Label details = new Label("Select a patient.");
+        details.setWrapText(true);
+        details.setStyle(UiUtil.MUTED);
 
         Runnable reload = () -> {
             List<Appointment> all = manager.getAppointmentsForDoctor(doctor.getDocID());
@@ -73,17 +87,20 @@ public final class DoctorPageHome {
         reload.run();
         patients.getSelectionModel().selectedItemProperty().addListener((o, was, p) -> {
             if (p != null) {
-                details.setText("Name: " + p.getName() + "\nPhone: " + p.getPhone() + "\nEmail: " + p.getEmail()
-                        + "\nIllness: " + p.getIllness()
-                        + "\nSymptoms: " + (p.getSymptoms().isEmpty() ? "(none given)" : p.getSymptoms()));
+                details.setStyle(UiUtil.BODY);
+                details.setText(p.getName() + "\n\nPhone\n" + p.getPhone() + "\n\nEmail\n" + p.getEmail()
+                        + "\n\nIllness\n" + p.getIllness()
+                        + "\n\nSymptoms\n" + (p.getSymptoms().isEmpty() ? "None given" : p.getSymptoms()));
             }
         });
-        Button refresh = new Button("Refresh");
+        Button refresh = UiUtil.button("Refresh", null);
         refresh.setOnAction(e -> reload.run());
 
-        VBox left = new VBox(8, new Label("Patients you have treated (most recent first)"), patients, refresh);
-        HBox box = new HBox(10, left, details);
-        box.setPadding(new Insets(15));
-        return box;
+        VBox left = UiUtil.card(UiUtil.label("MOST RECENTLY SEEN FIRST", "section-label"), patients, refresh);
+        VBox right = UiUtil.card(UiUtil.label("PATIENT DETAILS", "section-label"), details);
+        right.setPrefWidth(300);
+        right.setMinWidth(300);
+        HBox.setHgrow(left, Priority.ALWAYS);
+        return new HBox(18, left, right);
     }
 }

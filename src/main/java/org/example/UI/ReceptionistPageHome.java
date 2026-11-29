@@ -9,6 +9,7 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.example.Objects.Appointment;
 import org.example.Objects.AppointmentStatus;
@@ -24,20 +25,22 @@ public final class ReceptionistPageHome {
     private ReceptionistPageHome() { }
 
     public static VBox appointments(AppointmentManager manager) {
-        TableView<Appointment> table = new TableView<>();
-        table.getColumns().add(UiUtil.<Appointment>column("When", 190, a -> a.getDate().format(UiUtil.WHEN)));
-        table.getColumns().add(UiUtil.<Appointment>column("Patient", 130, a -> a.getPatient().getName()));
-        table.getColumns().add(UiUtil.<Appointment>column("Phone", 110, a -> String.valueOf(a.getPatient().getPhone())));
-        table.getColumns().add(UiUtil.<Appointment>column("Doctor", 150, a -> a.getDoctor().toString()));
-        table.getColumns().add(UiUtil.<Appointment>column("Status", 190, UiUtil::statusText));
+        TableView<Appointment> table = UiUtil.table();
+        table.getColumns().add(UiUtil.<Appointment>column("When", 170, a -> a.getDate().format(UiUtil.WHEN)));
+        table.getColumns().add(UiUtil.<Appointment>column("Patient", 110, a -> a.getPatient().getName()));
+        table.getColumns().add(UiUtil.<Appointment>column("Phone", 100, a -> String.valueOf(a.getPatient().getPhone())));
+        table.getColumns().add(UiUtil.<Appointment>column("Doctor", 170, a -> UiUtil.doctorName(a.getDoctor())));
+        table.getColumns().add(UiUtil.statusColumn(100));
+        VBox.setVgrow(table, Priority.ALWAYS);
 
         Runnable reload = () -> table.setItems(FXCollections.observableArrayList(manager.getAllAppointments()));
         reload.run();
 
-        Button late = new Button("Patient is late");
+        Button late = UiUtil.button("Patient is late", "primary");
         late.setOnAction(e -> {
             Appointment a = table.getSelectionModel().getSelectedItem();
             if (a == null) {
+                UiUtil.warn("Select an appointment first.");
                 return;
             }
             String alert = manager.handleLate(a.getId());
@@ -49,10 +52,11 @@ public final class ReceptionistPageHome {
             reload.run();
         });
 
-        Button noShow = new Button("No-show: rebook");
+        Button noShow = UiUtil.button("No-show and rebook", null);
         noShow.setOnAction(e -> {
             Appointment a = table.getSelectionModel().getSelectedItem();
             if (a == null) {
+                UiUtil.warn("Select an appointment first.");
                 return;
             }
             if (a.getStatus() != AppointmentStatus.SCHEDULED && a.getStatus() != AppointmentStatus.LATE) {
@@ -71,32 +75,39 @@ public final class ReceptionistPageHome {
             reload.run();
         });
 
-        Button cancel = new Button("Cancel (override)");
+        Button cancel = UiUtil.button("Cancel (override)", "danger");
         cancel.setOnAction(e -> {
             Appointment a = table.getSelectionModel().getSelectedItem();
-            if (a != null && UiUtil.confirm("Cancel this appointment?")) {
-                if (!manager.cancelAny(a.getId())) {
-                    UiUtil.warn("This appointment can't be cancelled.");
-                }
-                reload.run();
+            if (a == null) {
+                UiUtil.warn("Select an appointment first.");
+                return;
             }
+            if (UiUtil.confirm("Cancel this appointment?") && !manager.cancelAny(a.getId())) {
+                UiUtil.warn("This appointment can't be cancelled.");
+            }
+            reload.run();
         });
-        Button refresh = new Button("Refresh");
+        Button refresh = UiUtil.button("Refresh", "ghost");
         refresh.setOnAction(e -> reload.run());
 
-        VBox box = new VBox(8, table, new HBox(8, late, noShow, cancel, refresh));
-        box.setPadding(new Insets(15));
-        return box;
+        return UiUtil.card(table, new HBox(10, late, noShow, cancel, refresh));
     }
 
-    public static VBox slots(Receptionist receptionist) {
+    public static HBox slots(Receptionist receptionist) {
         ComboBox<Doctor> doctor = new ComboBox<>(FXCollections.observableArrayList(fetchData.getDoctors(null)));
-        doctor.setPromptText("Doctor");
-        ListView<String> slots = new ListView<>();
-        TextField newSlot = new TextField();
+        UiUtil.comboCells(doctor, UiUtil::doctorName);
+        doctor.setPromptText("Choose a doctor");
+
+        ListView<String> slots = UiUtil.list();
+        UiUtil.listCells(slots, UiUtil::slotText);
+        slots.setPlaceholder(new Label("Choose a doctor to see their times"));
+        VBox.setVgrow(slots, Priority.ALWAYS);
+
+        TextField newSlot = UiUtil.field(new TextField());
         newSlot.setPromptText("yyyy-MM-dd HH:mm");
-        Button add = new Button("Add");
-        Button remove = new Button("Remove selected");
+        HBox.setHgrow(newSlot, Priority.ALWAYS);
+        Button add = UiUtil.button("Add time", "primary");
+        Button remove = UiUtil.button("Remove selected", "danger");
 
         Runnable reload = () -> {
             Doctor d = doctor.getValue();
@@ -121,6 +132,7 @@ public final class ReceptionistPageHome {
         remove.setOnAction(e -> {
             String slot = slots.getSelectionModel().getSelectedItem();
             if (doctor.getValue() == null || slot == null) {
+                UiUtil.warn("Pick a doctor and a time to remove.");
                 return;
             }
             try {
@@ -131,8 +143,12 @@ public final class ReceptionistPageHome {
             reload.run();
         });
 
-        VBox box = new VBox(8, new Label("Doctor"), doctor, slots, new HBox(8, newSlot, add), remove);
-        box.setPadding(new Insets(15));
-        return box;
+        VBox left = UiUtil.card(UiUtil.label("DOCTOR", "section-label"), doctor,
+                UiUtil.label("ADD A TIME", "section-label"), new HBox(10, newSlot, add));
+        left.setPrefWidth(340);
+        left.setMinWidth(340);
+        VBox right = UiUtil.card(UiUtil.label("OFFERED TIMES", "section-label"), slots, remove);
+        HBox.setHgrow(right, Priority.ALWAYS);
+        return new HBox(18, left, right);
     }
 }

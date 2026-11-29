@@ -6,51 +6,65 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Priority;
 import org.example.Objects.UIObjects.UiUtil;
 import org.example.backend.signup;
 
-/**
- * Sign-up form. Patients use it from the login screen; the receptionist uses it
- * (with allowStaff = true) to register patients and doctors.
- */
+
 public class RegisterForm extends GridPane {
 
     private final ComboBox<String> role = new ComboBox<>();
-    private final TextField name = new TextField();
-    private final TextField email = new TextField();
-    private final PasswordField password = new PasswordField();
-    private final TextField phone = new TextField();
-    private final Label extra1Label = new Label();
-    private final TextField extra1 = new TextField();
-    private final Label extra2Label = new Label();
-    private final TextField extra2 = new TextField();
+    private final TextField name = UiUtil.field(new TextField());
+    private final TextField email = UiUtil.field(new TextField());
+    private final PasswordField password = UiUtil.field(new PasswordField());
+    private final TextField phone = UiUtil.field(new TextField());
+    private final Label extra1Label = UiUtil.label("", "field-label");
+    private final TextField extra1 = UiUtil.field(new TextField());
+    private final Label extra2Label = UiUtil.label("", "field-label");
+    private final TextField extra2 = UiUtil.field(new TextField());
 
-    /** @param onDone run after a successful registration (may be null) */
     public RegisterForm(boolean allowStaff, Runnable onDone) {
-        setPadding(new Insets(15));
-        setHgap(10);
-        setVgap(8);
+        setHgap(14);
+        setVgap(12);
+        setPadding(new Insets(4, 0, 4, 0));
+        ColumnConstraints labels = new ColumnConstraints(130);
+        ColumnConstraints fields = new ColumnConstraints();
+        fields.setHgrow(Priority.ALWAYS);
+        getColumnConstraints().addAll(labels, fields);
 
         role.getItems().add("Patient");
         if (allowStaff) {
             role.getItems().addAll("Doctor", "Receptionist");
         }
         role.setValue("Patient");
+        UiUtil.comboCells(role, s -> s);
         role.setOnAction(e -> updateExtras());
 
-        addRow(0, new Label("Account type"), role);
-        addRow(1, new Label("Name"), name);
-        addRow(2, new Label("Email"), email);
-        addRow(3, new Label("Password"), password);
-        addRow(4, new Label("Phone"), phone);
+        row(0, "Account type", role);
+        row(1, "Name", name);
+        row(2, "Email", email);
+        row(3, "Password", password);
+        row(4, "Phone", phone);
         addRow(5, extra1Label, extra1);
         addRow(6, extra2Label, extra2);
+        extra1.setMaxWidth(Double.MAX_VALUE);
+        extra2.setMaxWidth(Double.MAX_VALUE);
 
-        Button submit = new Button("Register");
+        Button submit = UiUtil.button("Register", "primary");
+        submit.setPrefHeight(40);
+        submit.setMaxWidth(Double.MAX_VALUE);
         submit.setOnAction(e -> submit(onDone));
         add(submit, 1, 7);
         updateExtras();
+    }
+
+    private void row(int r, String text, javafx.scene.Node field) {
+        addRow(r, UiUtil.label(text, "field-label"), field);
+        if (field instanceof TextField) {
+            ((TextField) field).setMaxWidth(Double.MAX_VALUE);
+        }
     }
 
     private void updateExtras() {
@@ -59,10 +73,11 @@ public class RegisterForm extends GridPane {
         boolean doctor = "Doctor".equals(r);
         extra1Label.setText(patient ? "Illness" : doctor ? "Specialty" : "");
         extra2Label.setText(patient ? "Symptoms (optional)" : doctor ? "Emergency phone" : "");
-        extra1.setVisible(patient || doctor);
-        extra2.setVisible(patient || doctor);
-        extra1Label.setVisible(patient || doctor);
-        extra2Label.setVisible(patient || doctor);
+        boolean show = patient || doctor;
+        for (javafx.scene.Node n : new javafx.scene.Node[]{extra1, extra2, extra1Label, extra2Label}) {
+            n.setVisible(show);
+            n.setManaged(show);
+        }
     }
 
     private void submit(Runnable onDone) {

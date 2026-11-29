@@ -7,6 +7,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
+import org.example.Objects.UIObjects.UiUtil;
 import org.example.Objects.User;
 import org.example.backend.login;
 
@@ -14,35 +15,46 @@ import java.util.function.Consumer;
 
 public class LoginPage extends VBox {
 
-    /**
-     * @param onLogin called with the Patient, Doctor or Receptionist who signed in
-     * @param onSignup called when "Create account" is pressed
-     */
     public LoginPage(Consumer<User> onLogin, Runnable onSignup) {
-        super(10);
-        setAlignment(Pos.CENTER);
-        setPadding(new Insets(30));
-        setMaxWidth(320);
+        super(12);
+        setStyle(UiUtil.CARD);
+        setPadding(new Insets(32));
+        setMaxWidth(380);
+        setMaxHeight(USE_PREF_SIZE);
 
-        TextField email = new TextField();
+        TextField email = UiUtil.field(new TextField());
         email.setPromptText("Email");
-        PasswordField password = new PasswordField();
+        PasswordField password = UiUtil.field(new PasswordField());
         password.setPromptText("Password");
-        Label error = new Label();
+        Label error = UiUtil.label("", "error");
+        error.setManaged(false);
 
-        Button submit = new Button("Log in");
+        Button submit = UiUtil.button("Log in", "primary");
         submit.setDefaultButton(true);
+        submit.setMaxWidth(Double.MAX_VALUE);
+        submit.setPrefHeight(40);
         submit.setOnAction(e -> {
             User user = login.login(email.getText(), password.getText());
             if (user == null) {
                 error.setText("Wrong email or password.");
+                error.setManaged(true);
             } else {
                 onLogin.accept(user);
             }
         });
-        Button signup = new Button("Create account");
+        Button signup = UiUtil.button("Create an account", "ghost");
+        signup.setMaxWidth(Double.MAX_VALUE);
         signup.setOnAction(e -> onSignup.run());
 
-        getChildren().addAll(new Label("Clinic appointments"), email, password, error, submit, signup);
+        getChildren().addAll(
+                UiUtil.label("Welcome back", "page-title"),
+                UiUtil.label("Sign in to manage your appointments.", "muted"),
+                spacer(), email, password, error, submit, signup);
+    }
+
+    private static Label spacer() {
+        Label s = new Label();
+        s.setMinHeight(4);
+        return s;
     }
 }

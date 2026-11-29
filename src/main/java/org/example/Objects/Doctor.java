@@ -43,7 +43,10 @@ public class Doctor extends User{
         return field;
     }
 
-    public int getEmrgphone() {
-        return emrgphone;
+
+    @Override
+    public String toString(){
+        return getName() + " (" + field + ")";
     }
 }
+

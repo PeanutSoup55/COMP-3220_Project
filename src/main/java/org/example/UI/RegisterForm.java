@@ -5,64 +5,88 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
-import javafx.scene.layout.VBox;
-import org.example.Objects.UIObjects.StyledTextField;
+import org.example.Objects.UIObjects.UiUtil;
 import org.example.backend.signup;
 
-public class RegisterForm extends VBox {
+/**
+ * Sign-up form. Patients use it from the login screen; the receptionist uses it
+ * (with allowStaff = true) to register patients and doctors.
+ */
+public class RegisterForm extends GridPane {
 
-    public RegisterForm(boolean staff, Runnable onSuccess) {
-        super(12);
-        setPadding(new Insets(20));
-        setMaxWidth(450);
+    private final ComboBox<String> role = new ComboBox<>();
+    private final TextField name = new TextField();
+    private final TextField email = new TextField();
+    private final PasswordField password = new PasswordField();
+    private final TextField phone = new TextField();
+    private final Label extra1Label = new Label();
+    private final TextField extra1 = new TextField();
+    private final Label extra2Label = new Label();
+    private final TextField extra2 = new TextField();
 
-        ComboBox<String> role = new ComboBox<>();
+    /** @param onDone run after a successful registration (may be null) */
+    public RegisterForm(boolean allowStaff, Runnable onDone) {
+        setPadding(new Insets(15));
+        setHgap(10);
+        setVgap(8);
+
         role.getItems().add("Patient");
-        if (staff) role.getItems().add("Doctor");
-
-        StyledTextField name = new StyledTextField("John Smith");
-        StyledTextField email = new StyledTextField("john@example.com");
-        StyledTextField password = new StyledTextField("");
-        StyledTextField phone = new StyledTextField("4165551234");
-        StyledTextField x1 = new StyledTextField("");
-        StyledTextField x2 = new StyledTextField("");
-        Label l1 = new Label();
-        Label l2 = new Label();
-        Label msg = new Label();
-
-        GridPane g = new GridPane();
-        g.setHgap(10);
-        g.setVgap(10);
-        g.addRow(0, new Label("Role"), role);
-        g.addRow(1, new Label("Name"), name);
-        g.addRow(2, new Label("Email"), email);
-        g.addRow(3, new Label("Password"), password);
-        g.addRow(4, new Label("Phone"), phone);
-        g.addRow(5, l1, x1);
-        g.addRow(6, l2, x2);
-
-        role.valueProperty().addListener((o, a, b) -> {
-            boolean doc = "Doctor".equals(b);
-            l1.setText(doc ? "Field" : "Illness");
-            l2.setText(doc ? "Emergency phone" : "Symptoms (optional)");
-            x1.clear();
-            x2.clear();
-        });
+        if (allowStaff) {
+            role.getItems().addAll("Doctor", "Receptionist");
+        }
         role.setValue("Patient");
+        role.setOnAction(e -> updateExtras());
 
-        Button submit = new Button("Create account");
-        submit.setOnAction(e -> {
-            String r = "Doctor".equals(role.getValue()) ? signup.signupDoctor(name.getText(), email.getText(), password.getText(), phone.getText(), x1.getText(), x2.getText()) : signup.signupPatient(name.getText(), email.getText(), password.getText(), phone.getText(), x1.getText(), x2.getText());
-            if (r.equals("success")) {
-                msg.setText("Registered");
-                name.clear(); email.clear(); password.clear(); phone.clear(); x1.clear(); x2.clear();
-                onSuccess.run();
-            } else {
-                msg.setText(r);
+        addRow(0, new Label("Account type"), role);
+        addRow(1, new Label("Name"), name);
+        addRow(2, new Label("Email"), email);
+        addRow(3, new Label("Password"), password);
+        addRow(4, new Label("Phone"), phone);
+        addRow(5, extra1Label, extra1);
+        addRow(6, extra2Label, extra2);
+
+        Button submit = new Button("Register");
+        submit.setOnAction(e -> submit(onDone));
+        add(submit, 1, 7);
+        updateExtras();
+    }
+
+    private void updateExtras() {
+        String r = role.getValue();
+        boolean patient = "Patient".equals(r);
+        boolean doctor = "Doctor".equals(r);
+        extra1Label.setText(patient ? "Illness" : doctor ? "Specialty" : "");
+        extra2Label.setText(patient ? "Symptoms (optional)" : doctor ? "Emergency phone" : "");
+        extra1.setVisible(patient || doctor);
+        extra2.setVisible(patient || doctor);
+        extra1Label.setVisible(patient || doctor);
+        extra2Label.setVisible(patient || doctor);
+    }
+
+    private void submit(Runnable onDone) {
+        String result;
+        switch (role.getValue()) {
+            case "Doctor":
+                result = signup.signupDoctor(name.getText(), email.getText(), password.getText(),
+                        phone.getText(), extra1.getText(), extra2.getText());
+                break;
+            case "Receptionist":
+                result = signup.signupReceptionist(name.getText(), email.getText(), password.getText(), phone.getText());
+                break;
+            default:
+                result = signup.signupPatient(name.getText(), email.getText(), password.getText(),
+                        phone.getText(), extra1.getText(), extra2.getText());
+        }
+        if (result.equals("success")) {
+            UiUtil.info("Registered.");
+            name.clear(); email.clear(); password.clear(); phone.clear(); extra1.clear(); extra2.clear();
+            if (onDone != null) {
+                onDone.run();
             }
-        });
-
-        getChildren().addAll(g, msg, submit);
+        } else {
+            UiUtil.warn("Could not register: " + result);
+        }
     }
 }

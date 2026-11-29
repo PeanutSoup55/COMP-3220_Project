@@ -1,56 +1,64 @@
 package org.example.Objects.UIObjects;
 
 import javafx.geometry.Insets;
-import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.VBox;
-import javafx.scene.text.Text;
-import javafx.stage.Stage;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import org.example.Objects.Doctor;
+import org.example.Objects.Patient;
+import org.example.Objects.Receptionist;
+import org.example.Objects.User;
+import org.example.UI.DoctorPageHome;
+import org.example.UI.PatientPageHome;
+import org.example.UI.ReceptionistPageHome;
+import org.example.UI.RegisterForm;
+import org.example.backend.AppointmentManager;
+import org.example.backend.DatabaseStore;
 
+/** The window every signed-in user sees: a header plus the tabs that belong to their role. */
 public class GlobalPageStandard extends BorderPane {
-    protected VBox contentArea;
 
-    public GlobalPageStandard(Stage primaryStage, String role){
-        contentArea = new VBox(15);
-        contentArea.setPadding(new Insets(15));
-        contentArea.setStyle("-fx-background-color: #f8fafc;");
-        this.setPrefSize(1000, 700);
-        setTop(createHeader(role));
-        setLeft(createSidebar(role));
-        setCenter(contentArea);
+    public GlobalPageStandard(User user, Runnable onLogout) {
+        AppointmentManager manager = new AppointmentManager(new DatabaseStore());
+
+        Label who = new Label(user.getName());
+        Button logout = new Button("Log out");
+        logout.setOnAction(e -> onLogout.run());
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox header = new HBox(10, new Label("Clinic"), spacer, who, logout);
+        header.setPadding(new Insets(10));
+        setTop(header);
+
+        TabPane tabs = new TabPane();
+        tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        if (user instanceof Patient) {
+            Patient p = (Patient) user;
+            tabs.getTabs().addAll(
+                    tab("My profile", PatientPageHome.profile(p)),
+                    tab("Book", PatientPageHome.book(p, manager)),
+                    tab("My appointments", PatientPageHome.appointments(p, manager)));
+        } else if (user instanceof Doctor) {
+            Doctor d = (Doctor) user;
+            tabs.getTabs().addAll(
+                    tab("Upcoming", DoctorPageHome.upcoming(d, manager)),
+                    tab("Treated patients", DoctorPageHome.treated(d, manager)));
+        } else if (user instanceof Receptionist) {
+            Receptionist r = (Receptionist) user;
+            tabs.getTabs().addAll(
+                    tab("Appointments", ReceptionistPageHome.appointments(manager)),
+                    tab("Doctor slots", ReceptionistPageHome.slots(r)),
+                    tab("Register", new RegisterForm(true, null)));
+        }
+        setCenter(tabs);
     }
 
-    private HBox createHeader(String role){
-        HBox header = new HBox();
-        header.setStyle("-fx-background-color: #0f172a; -fx-padding: 18px 20px;");
-        Text a = new Text(role + " Dashboard Portal");
-        a.setStyle("-fx-fill: #f1f5f9; -fx-font-size: 18px; -fx-font-weight: 600;");
-        header.getChildren().add(a);
-        return header;
-    }
-
-    private VBox createSidebar(String role){
-        VBox sidebar = new VBox(10);
-        sidebar.setStyle("-fx-background-color: #1e293b; -fx-padding: 15px;");
-        sidebar.setPrefWidth(200);
-
-        Text menuTitle = new Text("Navigation");
-        menuTitle.setStyle("-fx-fill: #94a3b8; -fx-font-size: 12px;");
-
-        StyledButton homeBtn = new StyledButton("Home");
-        StyledButton profileBtn = new StyledButton("Profile");
-        StyledButton logoutBtn = new StyledButton("Logout");
-
-        homeBtn.setMaxWidth(Double.MAX_VALUE);
-        profileBtn.setMaxWidth(Double.MAX_VALUE);
-        logoutBtn.setMaxWidth(Double.MAX_VALUE);
-
-        sidebar.getChildren().addAll(menuTitle, homeBtn, profileBtn, logoutBtn);
-        return sidebar;
-    }
-
-    protected void pageContent(Node content){
-        contentArea.getChildren().setAll(content);
+    private static Tab tab(String title, javafx.scene.Node content) {
+        return new Tab(title, content);
     }
 }

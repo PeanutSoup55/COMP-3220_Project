@@ -1,87 +1,89 @@
 package org.example.UI;
 
-import javafx.geometry.HPos;
+import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
-import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.TabPane;
-import javafx.scene.layout.GridPane;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
-import javafx.stage.Stage;
-import org.example.Objects.UIObjects.GlobalPageStandard;
+import org.example.Objects.Appointment;
+import org.example.Objects.AppointmentStatus;
+import org.example.Objects.Doctor;
+import org.example.Objects.Patient;
 import org.example.Objects.UIObjects.UiUtil;
-import org.example.backend.Session;
-import org.example.backend.appointments;
+import org.example.backend.AppointmentManager;
 
-import java.time.DayOfWeek;
-import java.time.LocalDate;
-import java.time.temporal.TemporalAdjusters;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
 
-public class DoctorPageHome extends GlobalPageStandard {
+/** Doctor tabs: who is coming (with their details) and who has been treated. */
+public final class DoctorPageHome {
 
-    private final int did = Session.id;
+    private DoctorPageHome() { }
 
-    public DoctorPageHome(Stage primaryStage) {
-        super(primaryStage, "Doctor");
-        TabPane tabs = new TabPane(
-                UiUtil.tab("Today", () -> list(true)),
-                UiUtil.tab("Week", this::schedule),
-                UiUtil.tab("Upcoming", () -> list(false)));
-        pageContent(new VBox(tabs));
-    }
+    public static VBox upcoming(Doctor doctor, AppointmentManager manager) {
+        TableView<Appointment> table = new TableView<>();
+        table.getColumns().add(UiUtil.<Appointment>column("When", 200, a -> a.getDate().format(UiUtil.WHEN)));
+        table.getColumns().add(UiUtil.<Appointment>column("Patient", 160, a -> a.getPatient().getName()));
+        table.getColumns().add(UiUtil.<Appointment>column("Illness", 160, a -> a.getPatient().getIllness()));
 
-    private Node list(boolean todayOnly) {
-        VBox box = new VBox(10);
+        TextArea details = new TextArea("Select an appointment to see the patient's details.");
+        details.setEditable(false);
+        details.setPrefRowCount(5);
+        table.getSelectionModel().selectedItemProperty().addListener((o, was, a) -> {
+            if (a != null) {
+                details.setText(UiUtil.patientDetails(a));
+            }
+        });
+
+        TextArea alerts = new TextArea();
+        alerts.setEditable(false);
+        alerts.setPrefRowCount(3);
+
+        Runnable reload = () -> {
+            List<Appointment> all = manager.getAppointmentsForDoctor(doctor.getDocID());
+            table.setItems(FXCollections.observableArrayList(doctor.getUpcomingAppointments(all, LocalDateTime.now())));
+            // patients flagged late show up as alerts for the doctor (problem 3)
+            alerts.setText(all.stream().filter(a -> a.getStatus() == AppointmentStatus.LATE)
+                    .map(Appointment::alertMessage).collect(Collectors.joining("\n")));
+        };
+        reload.run();
+        Button refresh = new Button("Refresh");
+        refresh.setOnAction(e -> reload.run());
+
+        VBox box = new VBox(8, new Label("Alerts"), alerts, new Label("Upcoming appointments"), table,
+                new Label("Patient details"), details, refresh);
         box.setPadding(new Insets(15));
-        String now = appointments.now();
-        String today = now.substring(0, 10);
-        for (String[] a : appointments.forDoctor(did)) {
-            if (todayOnly ? !a[0].startsWith(today) : a[0].compareTo(now) <= 0) continue;
-            box.getChildren().add(new Label(a[0] + "  " + a[1]
-                    + "\n    phone: " + a[2] + "   email: " + a[3]
-                    + "\n    illness: " + a[4] + "   symptoms: " + a[5]));
-        }
-        if (box.getChildren().isEmpty()) box.getChildren().add(new Label("Nothing scheduled"));
         return box;
     }
 
-    private Node schedule() {
-        GridPane grid = new GridPane();
-        grid.setGridLinesVisible(true);
-        grid.setPadding(new Insets(10));
+    public static HBox treated(Doctor doctor, AppointmentManager manager) {
+        ListView<Patient> patients = new ListView<>();
+        TextArea details = new TextArea("Select a patient.");
+        details.setEditable(false);
 
-        String[] days = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"};
-        String[] times = {"09:00", "10:00", "11:00", "12:00", "13:00", "14:00"};
-        LocalDate monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        Map<String, String> booked = new HashMap<>();
-        for (String[] a : appointments.forDoctor(did)) booked.put(a[0], a[1]);
-        Set<String> open = new HashSet<>();
-        for (String[] s : appointments.allSlots(did)) open.add(s[0]);
-
-        for (int col = 0; col < days.length; col++) {
-            Label dayLabel = new Label(days[col] + "\n" + monday.plusDays(col));
-            dayLabel.setStyle("-fx-font-weight: bold; -fx-padding: 10;");
-            GridPane.setHalignment(dayLabel, HPos.CENTER);
-            grid.add(dayLabel, col + 1, 0);
-        }
-        for (int row = 0; row < times.length; row++) {
-            Label timeLabel = new Label(times[row]);
-            timeLabel.setStyle("-fx-padding: 15;");
-            GridPane.setHalignment(timeLabel, HPos.CENTER);
-            grid.add(timeLabel, 0, row + 1);
-            for (int col = 0; col < days.length; col++) {
-                String key = monday.plusDays(col) + " " + times[row];
-                String text = booked.containsKey(key) ? booked.get(key) : open.contains(key) ? "open" : "";
-                Label cell = new Label(text);
-                cell.setPadding(new Insets(15));
-                GridPane.setHalignment(cell, HPos.CENTER);
-                grid.add(cell, col + 1, row + 1);
+        Runnable reload = () -> {
+            List<Appointment> all = manager.getAppointmentsForDoctor(doctor.getDocID());
+            patients.setItems(FXCollections.observableArrayList(doctor.getTreatedPatients(all, LocalDateTime.now())));
+        };
+        reload.run();
+        patients.getSelectionModel().selectedItemProperty().addListener((o, was, p) -> {
+            if (p != null) {
+                details.setText("Name: " + p.getName() + "\nPhone: " + p.getPhone() + "\nEmail: " + p.getEmail()
+                        + "\nIllness: " + p.getIllness()
+                        + "\nSymptoms: " + (p.getSymptoms().isEmpty() ? "(none given)" : p.getSymptoms()));
             }
-        }
-        return grid;
+        });
+        Button refresh = new Button("Refresh");
+        refresh.setOnAction(e -> reload.run());
+
+        VBox left = new VBox(8, new Label("Patients you have treated (most recent first)"), patients, refresh);
+        HBox box = new HBox(10, left, details);
+        box.setPadding(new Insets(15));
+        return box;
     }
 }

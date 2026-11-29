@@ -73,7 +73,7 @@ public class DatabaseStore {
                     + "AND a.date = availability.slot AND a.status IN ('SCHEDULED', 'LATE')) "
                     + "ORDER BY slot LIMIT 1";
 
-    public void createTables() {
+    public static void createTables() {
         try (Connection con = connection(); Statement st = con.createStatement()) {
             st.execute(TABLE_PATIENT);
             st.execute(TABLE_RECEPTIONIST);
@@ -106,7 +106,7 @@ public class DatabaseStore {
         }
     }
 
-    private void addColumnIfMissing(Connection con, String table, String column, String definition) throws SQLException {
+    private static void addColumnIfMissing(Connection con, String table, String column, String definition) throws SQLException {
         boolean found = false;
         try (Statement st = con.createStatement(); ResultSet rs = st.executeQuery("PRAGMA table_info(" + table + ")")) {
             while (rs.next()) {
